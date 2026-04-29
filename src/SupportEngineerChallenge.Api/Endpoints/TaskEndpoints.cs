@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SupportEngineerChallenge.Api.Data;
 using SupportEngineerChallenge.Api.Models;
@@ -32,16 +33,25 @@ public static class TaskEndpoints
 
         group.MapPost("", async (HttpContext ctx, CreateTaskRequest req, AppDbContext db, ILogger<Program> logger) =>
         {
+            if (req is null || string.IsNullOrWhiteSpace(req.UserId) || string.IsNullOrWhiteSpace(req.Title))
+                return Results.BadRequest(new { message = "userId and title are required" });
+
             var clientTimestamp = ctx.Request.Headers["X-Client-Timestamp"].ToString();
             var hasTimestamp = !string.IsNullOrWhiteSpace(clientTimestamp);
+
+            DateTime createdAt;
+            if (!hasTimestamp || !DateTime.TryParse(
+                    clientTimestamp,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                    out createdAt))
+            {
+                createdAt = DateTime.UtcNow;
+            }
+
             logger.LogInformation(
-                "CreateTask request UserId={UserId} Title={Title} X-Client-Timestamp present={HasTimestamp} length={Length}",
-                req?.UserId ?? "(null)", req?.Title ?? "(null)", hasTimestamp, clientTimestamp?.Length ?? 0);
-
-            var createdAt = DateTime.Parse(clientTimestamp);
-
-            if (string.IsNullOrWhiteSpace(req.UserId) || string.IsNullOrWhiteSpace(req.Title))
-                return Results.BadRequest(new { message = "userId and title are required" });
+                "CreateTask UserId={UserId} Title={Title} timestampHeaderPresent={HasTimestamp} length={Length}",
+                req.UserId, req.Title, hasTimestamp, clientTimestamp?.Length ?? 0);
 
             var task = new TaskItem
             {
